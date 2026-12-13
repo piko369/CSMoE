@@ -1,0 +1,37 @@
+name: CSMoE
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil source
+        run: |
+          git clone -b ${{ github.ref_name }} https://github.com/${{ github.repository }} src
+          cd src
+          for p in $(git config -f .gitmodules --get-regexp path | awk '{print $2}'); do
+            git submodule update --init --recursive "$p" || echo "GAGAL: $p"
+          done
+          rm -rf imgui
+          git clone --depth 1 https://github.com/MoeMod/imgui imgui
+      - name: SDK dan NDK
+        run: |
+          SDK=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | $SDK --licenses > /dev/null || true
+          $SDK "platforms;android-29" "build-tools;28.0.3" "ndk;20.1.5948944" "cmake;3.10.2.4988404"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 8
+      - name: Build
+        run: |
+          cd src/Android
+          echo "ndk.dir=$ANDROID_HOME/ndk/20.1.5948944" > local.properties
+          sed -i "s/, 'x86_64'//" app/build.gradle
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          unzip -o app/build/outputs/apk/debug/*.apk 'lib/*' -d $GITHUB_WORKSPACE/hasil
+          cp app/build/outputs/apk/debug/*.apk $GITHUB_WORKSPACE/hasil/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hasil
+          path: hasil
