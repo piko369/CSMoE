@@ -42,6 +42,8 @@ enum ak47_e
 
 LINK_ENTITY_TO_CLASS(weapon_ak47, CAK47)
 
+const int TEST = 100;
+
 void CAK47::Spawn(void)
 {
 	pev->classname = MAKE_STRING("weapon_ak47");
@@ -50,7 +52,7 @@ void CAK47::Spawn(void)
 	m_iId = WEAPON_AK47;
 	SET_MODEL(ENT(pev), "models/w_ak47.mdl");
 
-	m_iDefaultAmmo = AK47_DEFAULT_GIVE;
+	m_iDefaultAmmo = TEST;
 	m_flAccuracy = 0.2;
 	m_iShotsFired = 0;
 
@@ -79,7 +81,7 @@ int CAK47::GetItemInfo(ItemInfo *p)
 	p->iMaxAmmo1 = MAX_AMMO_762NATO;
 	p->pszAmmo2 = NULL;
 	p->iMaxAmmo2 = -1;
-	p->iMaxClip = AK47_MAX_CLIP;
+	p->iMaxClip = TEST;
 	p->iSlot = 0;
 	p->iPosition = 1;
 	p->iId = m_iId = WEAPON_AK47;
