@@ -1,179 +1,155 @@
-#Xash Engine Android port
-#Copyright (c) nicknekit
+ROOT := $(abspath $(call my-dir)/..)
 
-LOCAL_PATH := $(call my-dir)
 
 include $(CLEAR_VARS)
-
+LOCAL_PATH := $(ROOT)
 LOCAL_MODULE := xash
-
-APP_PLATFORM := android-12
-
-include $(XASH3D_CONFIG)
-
-LOCAL_CFLAGS += -D__MULTITEXTURE_SUPPORT__ -DXASH_GLES -DXASH_NANOGL -DUSE_EVDEV -DXASH_DYNAMIC_DLADDR -DCRASHHANDLER -DXASH_OPENSL -DXASH_SKIPCRTLIB -DXASH_FORCEINLINE -DXASH_FASTSTR
-
-XASH_COMMIT := $(firstword $(shell cd $(LOCAL_PATH)&&git rev-parse --short=6 HEAD) unknown)
-
-LOCAL_CFLAGS += -DXASH_BUILD_COMMIT=\"$(XASH_COMMIT)\"
-
-LOCAL_CONLYFLAGS += -std=c99
-LOCAL_CPPFLAGS += -std=c++11
-
-LOCAL_C_INCLUDES := \
-	$(NANOGL_PATH)/GL			    \
-	$(NANOGL_PATH)/				    \
-	$(LOCAL_PATH)/.				    \
-	$(LOCAL_PATH)/common			    \
-	$(LOCAL_PATH)/client			    \
-	$(LOCAL_PATH)/client/vgui		    \
-	$(LOCAL_PATH)/server			    \
-	$(LOCAL_PATH)/common/imagelib		    \
-	$(LOCAL_PATH)/platform/android		    \
-	$(LOCAL_PATH)/common/soundlib		    \
-	$(LOCAL_PATH)/common/soundlib/libmpg        \
-	$(LOCAL_PATH)/../common		            \
-	$(LOCAL_PATH)/../pm_shared		    \
-	$(LOCAL_PATH)/../			    \
-	$(LOCAL_PATH)/../utils/vgui/include	    \
-	$(HLSDK_PATH)/cl_dll/
-
-LOCAL_EXPORT_C_INCLUDES := $(LOCAL_C_INCLUDES)
-
 LOCAL_SRC_FILES := \
-	   platform/android/dlsym-weak.cpp \
-	   client/cl_cmds.c \
-           client/cl_demo.c \
-           client/cl_events.c \
-           client/cl_frame.c \
-           client/cl_game.c \
-           client/cl_main.c \
-           client/cl_menu.c \
-           client/cl_mobile.c \
-           client/cl_parse.c \
-           client/cl_pmove.c \
-           client/cl_remap.c \
-           client/cl_scrn.c \
-           client/cl_tent.c \
-           client/cl_video.c \
-           client/cl_view.c \
-           client/cl_netgraph.c \
-           client/gl_backend.c \
-           client/gl_beams.c \
-           client/gl_cull.c \
-           client/gl_decals.c \
-           client/gl_draw.c \
-           client/gl_image.c \
-           client/gl_mirror.c \
-           client/gl_refrag.c \
-           client/gl_rlight.c \
-           client/gl_rmain.c \
-           client/gl_rmath.c \
-           client/gl_rmisc.c \
-           client/gl_rpart.c \
-           client/gl_rsurf.c \
-           client/gl_rstrobe.c \
-           client/gl_sprite.c \
-           client/gl_studio.c \
-           client/vid_common.c \
-           client/gl_warp.c \
-           client/joyinput.c \
-           platform/android/snd_opensles.c \
-           client/input.c \
-           client/keys.c \
-           client/input_evdevkey.c \
-           client/console.c \
-           client/touch.c \
-           client/gamma.c \
-           client/s_dsp.c \
-           client/s_load.c \
-           client/s_main.c \
-           client/s_mix.c \
-           client/s_mouth.c \
-           client/s_stream.c \
-           client/s_utils.c \
-           client/s_vox.c \
-           common/avikit.c \
-           common/build.c \
-           common/base_cmd.c \
-           common/cfgscript.c \
-           common/cmd.c \
-           common/common.c \
-           common/con_utils.c \
-           common/crclib.c \
-           common/crtlib.c \
-           common/cvar.c \
-           common/filesystem.c \
-           common/host.c \
-           common/hpak.c \
-           common/infostring.c \
-           common/identification.c \
-           common/library.c \
-           common/masterlist.c \
-           common/mathlib.c \
-           common/matrixlib.c \
-           common/mod_studio.c \
-           common/model.c \
-           common/net_buffer.c \
-           common/net_chan.c \
-           common/net_encode.c \
-           common/net_huff.c \
-           common/network.c \
-           common/pm_surface.c \
-           common/pm_trace.c \
-           common/random.c \
-           common/sys_con.c \
-           common/system.c \
-           common/titles.c \
-           common/world.c \
-           common/zone.c \
-           common/crashhandler.c \
-           server/sv_client.c \
-           server/sv_cmds.c \
-           server/sv_custom.c \
-           server/sv_frame.c \
-           server/sv_filter.c \
-           server/sv_game.c \
-           server/sv_init.c \
-           server/sv_main.c \
-           server/sv_log.c \
-           server/sv_move.c \
-           server/sv_phys.c \
-           server/sv_pmove.c \
-           server/sv_save.c \
-           server/sv_world.c \
-           client/vgui/vgui_draw.c \
-           common/imagelib/img_bmp.c \
-           common/imagelib/img_main.c \
-           common/imagelib/img_quant.c \
-           common/imagelib/img_tga.c \
-           common/imagelib/img_utils.c \
-           common/imagelib/img_wad.c \
-	   common/imagelib/img_dds.c \
-           common/soundlib/snd_main.c \
-           common/soundlib/snd_mp3.c \
-           common/soundlib/snd_utils.c \
-           common/soundlib/snd_wav.c \
-	   common/soundlib/libmpg/dct36.c \
-	   common/soundlib/libmpg/dct64.c \
-	   common/soundlib/libmpg/format.c \
-	   common/soundlib/libmpg/frame.c \
-	   common/soundlib/libmpg/index.c \
-	   common/soundlib/libmpg/layer3.c \
-	   common/soundlib/libmpg/libmpg.c \
-	   common/soundlib/libmpg/mpg123.c \
-	   common/soundlib/libmpg/parse.c \
-	   common/soundlib/libmpg/reader.c \
-	   common/soundlib/libmpg/synth.c \
-	   common/soundlib/libmpg/tabinit.c \
-	   common/Sequence.c \
-           platform/android/vid_android.c \
-           platform/android/android_nosdl.c \
-	   common/IceKey.cpp \
-	   common/mod_decryptor.cpp 
+  engine/common/avikit.c \
+  engine/common/build.c \
+  engine/common/base_cmd.c \
+  engine/common/cfgscript.c \
+  engine/common/cmd.c \
+  engine/common/common.c \
+  engine/common/con_utils.c \
+  engine/common/crclib.c \
+  engine/common/crtlib.c \
+  engine/common/cvar.c \
+  engine/common/filesystem.c \
+  engine/common/host.c \
+  engine/common/hpak.c \
+  engine/common/infostring.c \
+  engine/common/identification.c \
+  engine/common/masterlist.c \
+  engine/common/mathlib.c \
+  engine/common/matrixlib.c \
+  engine/common/mod_studio.c \
+  engine/common/model.c \
+  engine/common/net_buffer.c \
+  engine/common/net_chan.c \
+  engine/common/net_encode.c \
+  engine/common/net_huff.c \
+  engine/common/network.c \
+  engine/common/pm_surface.c \
+  engine/common/pm_trace.c \
+  engine/common/random.c \
+  engine/common/sys_con.c \
+  engine/common/system.c \
+  engine/common/titles.c \
+  engine/common/world.c \
+  engine/common/zone.c \
+  engine/common/crashhandler.c \
+  engine/common/imagelib/img_bmp.c \
+  engine/common/imagelib/img_main.c \
+  engine/common/imagelib/img_quant.c \
+  engine/common/imagelib/img_tga.c \
+  engine/common/imagelib/img_utils.c \
+  engine/common/imagelib/img_wad.c \
+  engine/common/imagelib/img_dds.c \
+  engine/common/soundlib/snd_main.c \
+  engine/common/soundlib/snd_mp3.c \
+  engine/common/soundlib/snd_utils.c \
+  engine/common/soundlib/snd_wav.c \
+  engine/common/soundlib/libmpg/dct36.c \
+  engine/common/soundlib/libmpg/dct64.c \
+  engine/common/soundlib/libmpg/format.c \
+  engine/common/soundlib/libmpg/frame.c \
+  engine/common/soundlib/libmpg/index.c \
+  engine/common/soundlib/libmpg/layer3.c \
+  engine/common/soundlib/libmpg/libmpg.c \
+  engine/common/soundlib/libmpg/mpg123.c \
+  engine/common/soundlib/libmpg/parse.c \
+  engine/common/soundlib/libmpg/reader.c \
+  engine/common/soundlib/libmpg/synth.c \
+  engine/common/soundlib/libmpg/tabinit.c \
+  engine/common/Sequence.c \
+  engine/common/IceKey.cpp \
+  engine/common/mod_decryptor.cpp \
+  engine/server/sv_client.c \
+  engine/server/sv_cmds.c \
+  engine/server/sv_custom.c \
+  engine/server/sv_frame.c \
+  engine/server/sv_filter.c \
+  engine/server/sv_game.c \
+  engine/server/sv_init.c \
+  engine/server/sv_main.c \
+  engine/server/sv_log.c \
+  engine/server/sv_move.c \
+  engine/server/sv_phys.c \
+  engine/server/sv_pmove.c \
+  engine/server/sv_save.c \
+  engine/server/sv_world.c \
+  engine/client/cl_cmds.c \
+  engine/client/cl_demo.c \
+  engine/client/cl_events.c \
+  engine/client/cl_frame.c \
+  engine/client/cl_game.c \
+  engine/client/cl_main.c \
+  engine/client/cl_menu.c \
+  engine/client/cl_mobile.c \
+  engine/client/cl_parse.c \
+  engine/client/cl_pmove.c \
+  engine/client/cl_remap.c \
+  engine/client/cl_scrn.c \
+  engine/client/cl_tent.c \
+  engine/client/cl_video.c \
+  engine/client/cl_view.c \
+  engine/client/cl_netgraph.c \
+  engine/client/gl_backend.c \
+  engine/client/gl_beams.c \
+  engine/client/gl_cull.c \
+  engine/client/gl_decals.c \
+  engine/client/gl_draw.c \
+  engine/client/gl_image.c \
+  engine/client/gl_mirror.c \
+  engine/client/gl_refrag.c \
+  engine/client/gl_rlight.c \
+  engine/client/gl_rmain.c \
+  engine/client/gl_rmath.c \
+  engine/client/gl_rmisc.c \
+  engine/client/gl_rpart.c \
+  engine/client/gl_rsurf.c \
+  engine/client/gl_rstrobe.c \
+  engine/client/gl_sprite.c \
+  engine/client/gl_studio.c \
+  engine/client/vid_common.c \
+  engine/client/gl_warp.c \
+  engine/client/joyinput.c \
+  engine/client/input.c \
+  engine/client/keys.c \
+  engine/client/input_evdevkey.c \
+  engine/client/console.c \
+  engine/client/touch.c \
+  engine/client/gamma.c \
+  engine/client/s_dsp.c \
+  engine/client/s_load.c \
+  engine/client/s_main.c \
+  engine/client/s_mix.c \
+  engine/client/s_mouth.c \
+  engine/client/s_stream.c \
+  engine/client/s_utils.c \
+  engine/client/s_vox.c \
+  engine/client/vgui/vgui_draw.c \
+  engine/client/imgui_impl_xash.cpp \
+  engine/client/imgui_lcsm_warning.cpp \
+  engine/client/imgui_console.cpp \
+  engine/client/imgui_imewindow.cpp \
+  engine/client/imgui_sprview.cpp \
+  engine/common/library_static.c \
+  engine/platform/android/vid_android.c \
+  engine/platform/android/android_nosdl.c \
+  engine/platform/android/snd_opensles.c \
+  engine/platform/ime_stub.cpp \
+  nanogl/eglwrap.cpp \
+  nanogl/nanoWrap.cpp \
+  nanogl/nanogl.cpp \
 
-LOCAL_STATIC_LIBRARIES := NanoGL
-
-LOCAL_LDLIBS := -ldl -llog
-
+LOCAL_C_INCLUDES := $(addprefix $(ROOT)/,engine engine/common engine/common/imagelib engine/common/soundlib engine/client engine/client/vgui engine/server common pm_shared nanogl nanogl/GL imgui imgui_ext)
+LOCAL_CFLAGS := -DXASH_STATIC_GAMELIB=1 -DXASH_IMGUI=1 -DXASH_NANOGL -D__MULTITEXTURE_SUPPORT__ -DXASH_FORCEINLINE -DVECTORIZE_SINCOS -DCOLORIZE_CONSOLE
+LOCAL_CONLYFLAGS := -fvisibility=hidden
+LOCAL_CPPFLAGS := -std=c++17 -Wno-register
+LOCAL_CPP_FEATURES := exceptions rtti
+LOCAL_DISABLE_FORMAT_STRING_CHECKS := true
+LOCAL_STATIC_LIBRARIES := xashmenu client server imgui_ext imgui
+LOCAL_LDLIBS := -llog -ldl -lOpenSLES -landroid -lEGL -lGLESv1_CM
 include $(BUILD_SHARED_LIBRARY)

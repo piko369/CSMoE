@@ -254,7 +254,7 @@ namespace ImTerm {
 				},
 		};
 
-		constexpr std::array list {
+		constexpr std::array<theme, 2> list {
 				cherry,
 				light
 		};
