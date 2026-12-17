@@ -206,6 +206,7 @@ set (HUD_SRCS
 	./hud/scoreboard.cpp
 	./hud/MOTD.cpp
 	./hud/radio.cpp
+	./hud/freezetint.cpp
 	./hud/radar.cpp
 	./hud/timer.cpp
 	./hud/money.cpp
