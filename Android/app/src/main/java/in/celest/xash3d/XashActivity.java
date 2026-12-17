@@ -1031,8 +1031,11 @@ class EngineSurface extends SurfaceView implements SurfaceHolder.Callback, View.
 	}
 	
 	// EGL functions
-	public boolean InitGL( int stencilBits ) 
+	public boolean InitGL( int stencilBitsAndGles ) 
 	{
+		// low 8 bits: stencil size; next 4 bits: GLES version requested by native code (0 = legacy GLES1)
+		final int stencilBits = stencilBitsAndGles & 0xFF;
+		final int glesVersion = Math.max( 1, ( stencilBitsAndGles >> 8 ) & 0xF );
 		try
 		{
 			EGL10 egl = ( EGL10 )EGLContext.getEGL();
@@ -1116,27 +1119,67 @@ class EngineSurface extends SurfaceView implements SurfaceHolder.Callback, View.
 					EGL10.EGL_NONE
 				}
 			};
+			final int EGL_RENDERABLE_TYPE = 0x3040;
+			int[] renderables;
+			if( glesVersion >= 3 )
+				renderables = new int[] { 0x0040 /* ES3 bit */, 0x0004 /* ES2 bit */ };
+			else if( glesVersion == 2 )
+				renderables = new int[] { 0x0004 };
+			else
+				renderables = new int[] { 0 }; // 0 = do not request a renderable type (old behaviour)
+
 			EGLConfig[] configs = new EGLConfig[1];
 			int[] num_config = new int[1];
-			if( !egl.eglChooseConfig( dpy, configSpec[XashActivity.mPixelFormat], configs, 1, num_config ) || num_config[0] == 0 )
+			EGLConfig config = null;
+			int contextVersion = 1;
+			int[] base = configSpec[XashActivity.mPixelFormat];
+
+			search:
+			for( int renderable : renderables )
 			{
-				Log.e( TAG, "Failed to choose config with " + stencilBits + " stencil size. Trying without..." );
-				configSpec[XashActivity.mPixelFormat][1] = 0; // disable stencil
-				if( !egl.eglChooseConfig( dpy, configSpec[XashActivity.mPixelFormat], configs, 1, num_config ) || num_config[0] == 0 )
+				for( int stencil : new int[] { stencilBits, 0 } )
 				{
-					Log.e( TAG, "No EGL config available" );
-					return false;
+					int[] spec = new int[base.length + ( renderable != 0 ? 2 : 0 )];
+					System.arraycopy( base, 0, spec, 0, base.length - 1 ); // everything but EGL_NONE
+					spec[1] = stencil;
+					int n = base.length - 1;
+					if( renderable != 0 )
+					{
+						spec[n++] = EGL_RENDERABLE_TYPE;
+						spec[n++] = renderable;
+					}
+					spec[n] = EGL10.EGL_NONE;
+
+					if( egl.eglChooseConfig( dpy, spec, configs, 1, num_config ) && num_config[0] > 0 )
+					{
+						config = configs[0];
+						contextVersion = ( renderable == 0x0040 ) ? 3 : ( renderable == 0x0004 ) ? 2 : 1;
+						break search;
+					}
+					Log.e( TAG, "Failed to choose config (renderable=" + renderable + ", stencil=" + stencil + ")" );
 				}
 			}
-			EGLConfig config = configs[0];
+
+			if( config == null )
+			{
+				Log.e( TAG, "No EGL config available" );
+				return false;
+			}
+			Log.v( TAG, "Using OpenGL ES context version " + contextVersion );
 
 			int EGL_CONTEXT_CLIENT_VERSION = 0x3098;
 			int contextAttrs[] = new int[]
 			{
-				EGL_CONTEXT_CLIENT_VERSION, 1,
+				EGL_CONTEXT_CLIENT_VERSION, contextVersion,
 				EGL10.EGL_NONE
 			};
 			EGLContext ctx = egl.eglCreateContext( dpy, config, EGL10.EGL_NO_CONTEXT, contextAttrs );
+			if( ctx == EGL10.EGL_NO_CONTEXT && contextVersion == 3 )
+			{
+				Log.e( TAG, "GLES3 context failed, retrying with GLES2" );
+				contextAttrs[1] = 2;
+				ctx = egl.eglCreateContext( dpy, config, EGL10.EGL_NO_CONTEXT, contextAttrs );
+			}
 			if( ctx == EGL10.EGL_NO_CONTEXT )
 			{
 				Log.e( TAG, "Couldn't create context" );

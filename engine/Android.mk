@@ -1,5 +1,18 @@
 ROOT := $(abspath $(call my-dir)/..)
 
+# GL_BACKEND: nanogl (default, GLES1) or gl4es (GLES3/GLES2).  Usage: ndk-build GL_BACKEND=gl4es
+GL_BACKEND ?= nanogl
+
+ifeq ($(GL_BACKEND),gl4es)
+GL4ES_LIB := $(ROOT)/gl4es_prebuilt/$(TARGET_ARCH_ABI)/libgl4es.a
+ifeq ($(wildcard $(GL4ES_LIB)),)
+$(error gl4es library not found: $(GL4ES_LIB))
+endif
+include $(CLEAR_VARS)
+LOCAL_MODULE := gl4es
+LOCAL_SRC_FILES := $(GL4ES_LIB)
+include $(PREBUILT_STATIC_LIBRARY)
+endif
 
 include $(CLEAR_VARS)
 LOCAL_PATH := $(ROOT)
@@ -140,9 +153,12 @@ LOCAL_SRC_FILES := \
   engine/platform/android/android_nosdl.c \
   engine/platform/android/snd_opensles.c \
   engine/platform/ime_stub.cpp \
-  nanogl/eglwrap.cpp \
-  nanogl/nanoWrap.cpp \
-  nanogl/nanogl.cpp \
+
+ifeq ($(GL_BACKEND),gl4es)
+LOCAL_SRC_FILES += engine/platform/android/gl4es_loader.c
+else
+LOCAL_SRC_FILES += nanogl/eglwrap.cpp nanogl/nanoWrap.cpp nanogl/nanogl.cpp
+endif
 
 LOCAL_C_INCLUDES := $(addprefix $(ROOT)/,engine engine/common engine/common/imagelib engine/common/soundlib engine/client engine/client/vgui engine/server common pm_shared nanogl nanogl/GL imgui imgui_ext)
 LOCAL_CFLAGS := -DXASH_STATIC_GAMELIB=1 -DXASH_IMGUI=1 -DXASH_NANOGL -D__MULTITEXTURE_SUPPORT__ -DXASH_FORCEINLINE -DVECTORIZE_SINCOS -DCOLORIZE_CONSOLE
@@ -151,5 +167,11 @@ LOCAL_CPPFLAGS := -std=c++17 -Wno-register
 LOCAL_CPP_FEATURES := exceptions rtti
 LOCAL_DISABLE_FORMAT_STRING_CHECKS := true
 LOCAL_STATIC_LIBRARIES := xashmenu client server imgui_ext imgui
+ifeq ($(GL_BACKEND),gl4es)
+LOCAL_CFLAGS += -DXASH_GL4ES
+LOCAL_STATIC_LIBRARIES += gl4es
+LOCAL_LDLIBS := -llog -ldl -lOpenSLES -landroid -lEGL -lGLESv3
+else
 LOCAL_LDLIBS := -llog -ldl -lOpenSLES -landroid -lEGL -lGLESv1_CM
+endif
 include $(BUILD_SHARED_LIBRARY)

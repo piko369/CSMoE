@@ -101,7 +101,7 @@ int CHudRadar::Draw(float time)
 	//pimpl->for_each(&IBaseHudSub::Draw, time);
 	auto& modern = pimpl->get<CHudRadarModern>();
 	auto& legacy = pimpl->get<CHudRadarLegacy>();
-	if (modern.Available() && gHUD.m_iModRunning != MOD_NONE)
+	if (modern.Available() && g_iXash)
 	{	
 		modern.Draw(time);
 		gHUD.m_bMordenRadar = TRUE;

@@ -39,9 +39,19 @@ public:
 	cvar_t *cl_newradar_g;
 	cvar_t *cl_newradar_b;
 	cvar_t *cl_newradar_a;
+	cvar_t *cl_newradar_x;
+	cvar_t *cl_newradar_y;
+	cvar_t *cl_newradar_dot;
+	cvar_t *cl_specradar_x;
+	cvar_t *cl_specradar_y;
 
 private:
 	float m_flNextBuild;
+	int m_iWhiteTex;
+	bool m_bSquare;           // mode spectator
+	float m_flMarginX, m_flMarginY;
+	float m_vCenter[2];
+	float m_flViewYaw;
 	struct cl_entity_s *m_pHostages[MAX_HOSTAGES + 1];
 	bool m_bCanRenderMapSprite;
 	int m_iLastWide;

@@ -112,6 +112,8 @@ DLL_GLOBAL int gmsgZB2Msg = 0;
 DLL_GLOBAL int gmsgZB3Msg = 0;
 DLL_GLOBAL int gmsgGunDeath = 0;
 
+DLL_GLOBAL int gmsgFreezeTint = 0;
+
 // utils
 inline int FNullEnt(CBaseEntity *ent) { return (!ent) || FNullEnt(ent->edict()); }
 
@@ -209,6 +211,8 @@ void LinkUserMessages()
 	gmsgZB2Msg = REG_USER_MSG("ZB2Msg", -1);
 	gmsgZB3Msg = REG_USER_MSG("ZB3Msg", -1);
 	gmsgGunDeath = REG_USER_MSG("GunDeath", -1);
+
+   gmsgFreezeTint = REG_USER_MSG("FreezeTint", 1);
 }
 
 /*void WriteWeaponInfo(const ItemInfo &II)

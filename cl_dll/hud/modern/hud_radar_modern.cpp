@@ -10,6 +10,7 @@
 #include "gamemode/mods_const.h"
 #include "hud_radar_modern.h"
 #include "draw_util.h"
+#include "pm_shared.h"
 
 #include <string>
 
@@ -20,6 +21,120 @@
 #ifndef M_PI
 #define M_PI		3.14159265358979323846	// matches value in gcc v2 math.h
 #endif
+
+#define RADAR_SEG 96
+#define RADAR_MAXVERT (RADAR_SEG + 8)
+
+extern vec3_t v_origin, v_angles;
+
+struct RadarVert { float x, y, u, v; };
+
+// potong quad peta terhadap poligon cembung (96 sisi = lingkaran, 4 sisi = persegi)
+static int ClipRadar(RadarVert *poly, int count, float c, float limit, int sides, float offset)
+{
+	RadarVert tmp[RADAR_MAXVERT];
+
+	for (int k = 0; k < sides && count > 0; k++)
+	{
+		float ang = (k + offset) * 2.0f * M_PI / sides;
+		float nx = cos(ang), ny = sin(ang);
+		int n = 0;
+
+		for (int i = 0; i < count; i++)
+		{
+			RadarVert a = poly[i], b = poly[(i + 1) % count];
+			float da = (a.x - c) * nx + (a.y - c) * ny - limit;
+			float db = (b.x - c) * nx + (b.y - c) * ny - limit;
+
+			if (da <= 0 && n < RADAR_MAXVERT)
+				tmp[n++] = a;
+
+			if ((da <= 0) != (db <= 0) && n < RADAR_MAXVERT)
+			{
+				float t = da / (da - db);
+				tmp[n++] = { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t,
+					a.u + (b.u - a.u) * t, a.v + (b.v - a.v) * t };
+			}
+		}
+
+		count = n;
+		memcpy(poly, tmp, n * sizeof(RadarVert));
+	}
+	return count;
+}
+
+// NanoGL hanya menggambar 1 quad per Begin/End, jadi semua bentuk polos pakai TRI_TRIANGLES
+static void RadarPoint(float cx, float cy, float r, float ang, int cr, int cg, int cb, int ca)
+{
+	gEngfuncs.pTriAPI->Color4ub(cr, cg, cb, ca);
+	gEngfuncs.pTriAPI->Vertex3f(cx + cos(ang) * r, cy + sin(ang) * r, 0);
+}
+
+// ring/sektor dengan alpha berbeda di radius dalam (a0) dan luar (a1)
+static void RadarArc(float cx, float cy, float r0, float r1, float from, float to, int seg,
+	int r, int g, int b, int a0, int a1)
+{
+	gEngfuncs.pTriAPI->Begin(TRI_TRIANGLES);
+	for (int i = 0; i < seg; i++)
+	{
+		float s = from + (to - from) * i / seg;
+		float e = from + (to - from) * (i + 1) / seg;
+
+		RadarPoint(cx, cy, r0, s, r, g, b, a0);
+		RadarPoint(cx, cy, r1, s, r, g, b, a1);
+		RadarPoint(cx, cy, r1, e, r, g, b, a1);
+
+		if (r0 > 0)
+		{
+			RadarPoint(cx, cy, r0, s, r, g, b, a0);
+			RadarPoint(cx, cy, r1, e, r, g, b, a1);
+			RadarPoint(cx, cy, r0, e, r, g, b, a0);
+		}
+	}
+	gEngfuncs.pTriAPI->End();
+}
+
+// lingkaran penuh dengan tepi halus
+static void RadarDisc(float cx, float cy, float radius, float soft, int r, int g, int b, int a)
+{
+	RadarArc(cx, cy, 0, radius - soft, 0, 2 * M_PI, RADAR_SEG, r, g, b, a, a);
+	RadarArc(cx, cy, radius - soft, radius, 0, 2 * M_PI, RADAR_SEG, r, g, b, a, 0);
+}
+
+// cincin dengan tepi memudar halus (kurva smoothstep di kedua sisi)
+static void RadarSoftRing(float cx, float cy, float rc, float core, float soft, int r, int g, int b, int a)
+{
+	const int STEPS = 4;
+	float rad[2 * STEPS];
+	int alp[2 * STEPS];
+
+	for (int k = 0; k < STEPS; k++)
+	{
+		float t = (float)k / (STEPS - 1);
+		float s = t * t * (3.0f - 2.0f * t);
+
+		rad[k] = rc - core - soft + soft * t;                  // sisi dalam
+		alp[k] = (int)(a * s);
+		rad[2 * STEPS - 1 - k] = rc + core + soft - soft * t;  // sisi luar
+		alp[2 * STEPS - 1 - k] = (int)(a * s);
+	}
+
+	for (int k = 0; k < 2 * STEPS - 1; k++)
+		RadarArc(cx, cy, rad[k], rad[k + 1], 0, 2 * M_PI, RADAR_SEG, r, g, b, alp[k], alp[k + 1]);
+}
+
+static void RadarBox(float x0, float y0, float x1, float y1, int r, int g, int b, int a)
+{
+	gEngfuncs.pTriAPI->Color4ub(r, g, b, a);
+	gEngfuncs.pTriAPI->Begin(TRI_TRIANGLES);
+	gEngfuncs.pTriAPI->Vertex3f(x0, y0, 0);
+	gEngfuncs.pTriAPI->Vertex3f(x1, y0, 0);
+	gEngfuncs.pTriAPI->Vertex3f(x1, y1, 0);
+	gEngfuncs.pTriAPI->Vertex3f(x0, y0, 0);
+	gEngfuncs.pTriAPI->Vertex3f(x1, y1, 0);
+	gEngfuncs.pTriAPI->Vertex3f(x0, y1, 0);
+	gEngfuncs.pTriAPI->End();
+}
 
 CHudRadarModern::CHudRadarModern(void) : m_OverviewData()
 {
@@ -34,11 +149,17 @@ CHudRadarModern::CHudRadarModern(void) : m_OverviewData()
 	cl_newradar_g = CVAR_CREATE("cl_newradar_g", "1", FCVAR_ARCHIVE);
 	cl_newradar_b = CVAR_CREATE("cl_newradar_b", "1", FCVAR_ARCHIVE);
 	cl_newradar_a = CVAR_CREATE("cl_newradar_a", "0.75", FCVAR_ARCHIVE);
+	cl_newradar_x = CVAR_CREATE("cl_newradar_x", "8", FCVAR_ARCHIVE);
+	cl_newradar_y = CVAR_CREATE("cl_newradar_y", "8", FCVAR_ARCHIVE);
+	cl_newradar_dot = CVAR_CREATE("cl_newradar_dot", "4", FCVAR_ARCHIVE);
+	cl_specradar_x = CVAR_CREATE("cl_specradar_x", "16", FCVAR_ARCHIVE);
+	cl_specradar_y = CVAR_CREATE("cl_specradar_y", "16", FCVAR_ARCHIVE);
 
 }
 
 int CHudRadarModern::VidInit(void)
 {
+	m_iWhiteTex = g_iXash ? gRenderAPI.GL_LoadTexture("*white", NULL, 0, 0) : 0;
 	m_hsprPlayer = SPR_Load("sprites/iplayer.spr");
 	m_hsprPlayerBlue = SPR_Load("sprites/iplayerblue.spr");
 	m_hsprPlayerRed = SPR_Load("sprites/iplayerred.spr");
@@ -207,17 +328,24 @@ int CHudRadarModern::Draw(float time)
 	if (gHUD.m_iIntermission || gEngfuncs.IsSpectateOnly())
 		return 0;
 
-	if ((gHUD.m_iHideHUDDisplay & HIDEHUD_HEALTH) || g_iUser1)
-		return 0;
-
-	if (!(!gHUD.m_fPlayerDead))
-		return 0;
-
-	if (!(g_iTeamNumber == TEAM_CT || g_iTeamNumber == TEAM_TERRORIST))
-		return 0;
+	const bool spec = g_iUser1 != 0;
+	const bool playing = g_iTeamNumber == TEAM_CT || g_iTeamNumber == TEAM_TERRORIST;
 	const int idx = gEngfuncs.GetLocalPlayer()->index;
-	if (g_PlayerExtraInfo[idx].dead == true)
+
+	// mode peta penuh sudah punya tampilan sendiri
+	if (g_iUser1 == OBS_MAP_FREE || g_iUser1 == OBS_MAP_CHASE)
 		return 0;
+
+	if (!spec && ((gHUD.m_iHideHUDDisplay & HIDEHUD_HEALTH) || gHUD.m_fPlayerDead
+		|| !playing || g_PlayerExtraInfo[idx].dead))
+		return 0;
+
+	m_bSquare = spec;
+	m_flMarginX = spec ? cl_specradar_x->value : cl_newradar_x->value;
+	m_flMarginY = spec ? cl_specradar_y->value : cl_newradar_y->value;
+	m_vCenter[0] = spec ? v_origin[0] : gHUD.m_vecOrigin[0];
+	m_vCenter[1] = spec ? v_origin[1] : gHUD.m_vecOrigin[1];
+	m_flViewYaw = spec ? v_angles[1] : gHUD.m_vecAngles[1];
 
 #ifdef USE_HOSTAGEENTITY
 	if (gHUD.m_flTime > m_flNextBuild)
@@ -227,127 +355,118 @@ int CHudRadarModern::Draw(float time)
 	}
 #endif
 
-	int sx, sy, wide, tall;
-	sx = sy = 0;
-	tall = wide = cl_newradar_size->value * ScreenWidth * gHUD.m_flScale;
-	
+	const int wide = cl_newradar_size->value * ScreenWidth * gHUD.m_flScale;
+	const float ox = m_flMarginX * gHUD.m_flScale;
+	const float oy = m_flMarginY * gHUD.m_flScale;
+	const float c = wide * 0.5f, radius = wide * 0.5f;
+	const float cx = ox + c, cy = oy + c;
+
+	const float px1 = gHUD.m_flScale; // 1 satuan HUD dalam pixel
+
+	// latar gelap
+	gEngfuncs.pTriAPI->CullFace(TRI_NONE);
+	gEngfuncs.pTriAPI->RenderMode(kRenderTransTexture);
+	gRenderAPI.GL_Bind(0, m_iWhiteTex);
+	if (m_bSquare)
+		RadarBox(ox, oy, ox + wide, oy + wide, 10, 14, 18, 100);
+	else
+		RadarDisc(cx, cy, radius, 1.5f * px1, 10, 14, 18, 100);
+
+	// peta
 	{
-		float angles, xTemp, yTemp, viewzoom;
-		float screenaspect, xs, ys, xStep, yStep, x, y, z;
-		int ix, iy, i, xTiles, yTiles, frame, numframes;
-		float xUpStep, yUpStep, xRightStep, yRightStep;
-		float xIn, yIn, xOut, yOut;
+		int i = sqrt(float(m_MapSprite->numframes / 12));
+		int xTiles = i * 4, yTiles = i * 3, frame = 0;
 
-		viewzoom = 10.0;
-
-		i = m_MapSprite->numframes / (4 * 3);
-		i = sqrt(float(i));
-
-		xTiles = i * 4;
-		yTiles = i * 3;
-
-		screenaspect = 4.0f / 3.0f;
-		angles = (gHUD.m_vecAngles[1] + 90.0) * (M_PI / 180.0);
-		xs = gHUD.m_Spectator.m_OverviewData.origin[0];
-		ys = gHUD.m_Spectator.m_OverviewData.origin[1];
-		z = 0;
-
-		frame = 0;
-		numframes = m_MapSprite->numframes;
+		float angles = (m_flViewYaw + 90.0) * (M_PI / 180.0);
+		float xs = gHUD.m_Spectator.m_OverviewData.origin[0];
+		float ys = gHUD.m_Spectator.m_OverviewData.origin[1];
+		float k = gHUD.m_Spectator.m_OverviewData.zoom / 1024.0f;
+		float xTemp, yTemp;
 
 		if (m_OverviewData.rotated)
 		{
 			angles -= M_PI / 2.0;
-			xTemp = 3 + gHUD.m_Spectator.m_OverviewData.zoom * (1.0 / 1024.0) * ys - (1.0 / 1024) * gHUD.m_Spectator.m_OverviewData.zoom * gHUD.m_vecOrigin[1];
-			yTemp = -(-4 + gHUD.m_Spectator.m_OverviewData.zoom * (1.0 / 1024.0) * xs - (1.0 / 1024) * gHUD.m_Spectator.m_OverviewData.zoom * gHUD.m_vecOrigin[0]);
+			xTemp = 3 + k * ys - k * m_vCenter[1];
+			yTemp = -(-4 + k * xs - k * m_vCenter[0]);
 		}
 		else
 		{
-			xTemp = 3 + gHUD.m_Spectator.m_OverviewData.zoom * (1.0 / 1024.0) * xs - (1.0 / 1024) * gHUD.m_Spectator.m_OverviewData.zoom * gHUD.m_vecOrigin[0];
-			yTemp = 4 + gHUD.m_Spectator.m_OverviewData.zoom * (1.0 / 1024.0) * ys - (1.0 / 1024) * gHUD.m_Spectator.m_OverviewData.zoom * gHUD.m_vecOrigin[1];
+			xTemp = 3 + k * xs - k * m_vCenter[0];
+			yTemp = 4 + k * ys - k * m_vCenter[1];
 		}
 
-		xStep = (2 * 4096.0f / viewzoom) / xTiles;
-		yStep = -(2 * 4096.0f / (viewzoom * screenaspect)) / yTiles;
+		float xStep = (2 * 4096.0f / 10.0f) / xTiles;
+		float yStep = -(2 * 4096.0f / (10.0f * 4.0f / 3.0f)) / yTiles;
+		float ux = cos(angles + M_PI / 2) * yStep, uy = sin(angles + M_PI / 2) * yStep;
+		float rx = cos(angles) * xStep, ry = sin(angles) * xStep;
+		float xOut = c - xTemp * rx - yTemp * ux;
+		float yOut = c - xTemp * ry - yTemp * uy;
 
-		xUpStep = cos(angles + (M_PI / 2)) * yStep;
-		yUpStep = sin(angles + (M_PI / 2)) * yStep;
-		xRightStep = cos(angles) * xStep;
-		yRightStep = sin(angles) * xStep;
-
-		xOut = wide * 0.5 - (xTemp * xRightStep) - (yTemp * xUpStep);
-		yOut = tall * 0.5 - (xTemp * yRightStep) - (yTemp * yUpStep);
-
-		//glScissor(x, ScreenHeight - tall - y, wide, tall);
-		//glEnable(GL_SCISSOR_TEST);
-		if (g_iXash)
-			gRenderAPI.GL_Scissor(1, sx, TrueHeight - tall - sy, wide, tall);
-
-		gEngfuncs.pTriAPI->RenderMode(kRenderTransTexture);
-		gEngfuncs.pTriAPI->CullFace(TRI_NONE);
 		gEngfuncs.pTriAPI->Color4f(cl_newradar_r->value, cl_newradar_g->value, cl_newradar_b->value, cl_newradar_a->value);
 
-		for (ix = 0; ix < yTiles; ix++)
+		for (int ix = 0; ix < yTiles; ix++)
 		{
-			xIn = xOut;
-			yIn = yOut;
-
-			for (iy = 0; iy < xTiles; iy++)
+			for (int iy = 0; iy < xTiles && frame < m_MapSprite->numframes; iy++, frame++)
 			{
-				x = xIn;
-				y = yIn;
+				float x = xOut + ix * rx + iy * ux;
+				float y = yOut + ix * ry + iy * uy;
 
-				if (frame >= numframes)
-					break;
+				RadarVert poly[RADAR_MAXVERT] = {
+					{ x, y, 0, 0 },
+					{ x + rx, y + ry, 0, 1 },
+					{ x + rx + ux, y + ry + uy, 1, 1 },
+					{ x + ux, y + uy, 1, 0 } };
+
+				int n = m_bSquare
+					? ClipRadar(poly, 4, c, radius, 4, 0.0f)
+					: ClipRadar(poly, 4, c, (radius - px1) * cos(M_PI / RADAR_SEG), RADAR_SEG, 0.5f);
+				if (n < 3)
+					continue;
 
 				gEngfuncs.pTriAPI->SpriteTexture(m_MapSprite, frame);
-				gEngfuncs.pTriAPI->Begin(TRI_QUADS);
-				gEngfuncs.pTriAPI->TexCoord2f(0, 0);
-				gEngfuncs.pTriAPI->Vertex3f(x, y, 0.0);
-				gEngfuncs.pTriAPI->TexCoord2f(0, 1);
-				gEngfuncs.pTriAPI->Vertex3f(x + xRightStep, y + yRightStep, 0.0);
-				gEngfuncs.pTriAPI->TexCoord2f(1, 1);
-				gEngfuncs.pTriAPI->Vertex3f(x + xRightStep + xUpStep, y + yRightStep + yUpStep, 0.0);
-				gEngfuncs.pTriAPI->TexCoord2f(1, 0);
-				gEngfuncs.pTriAPI->Vertex3f(x + xUpStep, y + yUpStep, 0.0);
+				gEngfuncs.pTriAPI->Begin(TRI_TRIANGLE_FAN);
+				for (int v = 0; v < n; v++)
+				{
+					gEngfuncs.pTriAPI->TexCoord2f(poly[v].u, poly[v].v);
+					gEngfuncs.pTriAPI->Vertex3f(ox + poly[v].x, oy + poly[v].y, 0);
+				}
 				gEngfuncs.pTriAPI->End();
-
-				frame++;
-
-				xIn += xUpStep;
-				yIn += yUpStep;
 			}
-
-			xOut += xRightStep;
-			yOut += yRightStep;
 		}
-		//glDisable(GL_SCISSOR_TEST);
-		if (g_iXash)
-			gRenderAPI.GL_Scissor(0, 0, 0, 0, 0);
 	}
 
-	DrawUtils::DrawOutlinedRect(sx / gHUD.m_flScale, sy / gHUD.m_flScale, wide / gHUD.m_flScale, tall / gHUD.m_flScale, 0, 0, 0, 255);
+	// kerucut pandang (memudar ke ujung) dan outline putih
+	gEngfuncs.pTriAPI->RenderMode(kRenderTransTexture);
+	gRenderAPI.GL_Bind(0, m_iWhiteTex);
+	const float dot = cl_newradar_dot->value * px1; // jari-jari titik pemain (pixel)
+	//RadarArc(cx, cy, dot, radius * 0.6f, -M_PI * 0.5f - 0.62f, -M_PI * 0.5f + 0.62f, 20, 255, 235, 120, 190, 0);
 
-	// TODO : localization
+	const float line = 1.5f * px1;
+	if (m_bSquare)
+	{
+		RadarBox(ox, oy, ox + wide, oy + line, 255, 255, 255, 150);
+		RadarBox(ox, oy + wide - line, ox + wide, oy + wide, 255, 255, 255, 150);
+		RadarBox(ox, oy + line, ox + line, oy + wide - line, 255, 255, 255, 150);
+		RadarBox(ox + wide - line, oy + line, ox + wide, oy + wide - line, 255, 255, 255, 150);
+	}
+	else
+	{
+		// pudar - padat - pudar supaya tepinya halus
+		RadarSoftRing(cx, cy, radius - px1, 0.8f * px1, 1.5f * px1, 255, 255, 255, 150);
+	}
 
-	gEngfuncs.pTriAPI->RenderMode(kRenderTransAdd);
-	gEngfuncs.pTriAPI->Color4f(1, 0.62745f, 0, 1.0f);
+	// titik pemain kuning di tengah
+	RadarDisc(cx, cy, dot + px1, px1, 0, 0, 0, 200);
+	RadarDisc(cx, cy, dot, px1, 255, 215, 0, 255);
 
-	struct model_s* model = (struct model_s*)gEngfuncs.GetSpritePointer(m_hsprCamera);
-	gEngfuncs.pTriAPI->SpriteTexture(model, 0);
-	
-	float cameraScale = 2;
-	int cameraWide = gEngfuncs.pfnSPR_Width(m_hsprCamera, 0) * cameraScale;
-	int cameraHeight = gEngfuncs.pfnSPR_Height(m_hsprCamera, 0) * cameraScale;
-
-	gEngfuncs.pTriAPI->Begin(TRI_TRIANGLES);
-	gEngfuncs.pTriAPI->TexCoord2f(1, 1);
-	gEngfuncs.pTriAPI->Vertex3f(wide / 2 + cameraWide * 0.7, tall / 2 - cameraHeight * 0.7, 0);
-	gEngfuncs.pTriAPI->TexCoord2f(0, 0);
-	gEngfuncs.pTriAPI->Vertex3f(wide / 2 - cameraWide * 0.7, tall / 2 - cameraHeight * 0.7, 0);
-	gEngfuncs.pTriAPI->TexCoord2f(0, 1);
-	gEngfuncs.pTriAPI->Vertex3f(wide / 2, tall / 2, 0);
-	gEngfuncs.pTriAPI->End();
+	// nama lokasi di bawah radar
+	if (!m_bSquare && g_PlayerExtraInfo[idx].location[0])
+	{
+		int len, h;
+		gEngfuncs.pfnDrawConsoleStringLen(g_PlayerExtraInfo[idx].location, &len, &h);
+		DrawUtils::DrawConsoleString(cx / gHUD.m_flScale - len / 2, (oy + wide) / gHUD.m_flScale + 2,
+			g_PlayerExtraInfo[idx].location);
+	}
 
 	gEngfuncs.pTriAPI->RenderMode(kRenderTransAlpha);
 
@@ -361,8 +480,13 @@ int CHudRadarModern::Draw(float time)
 		if (i != 32 && (!g_PlayerInfoList[i].name || !g_PlayerInfoList[i].name[0]))
 			continue;
 
-		if (strcmp(szTeamName, g_PlayerExtraInfo[i].teamname) || g_PlayerExtraInfo[i].dead)
+		// spectator murni melihat kedua tim, pemain yang mati hanya timnya sendiri
+		const bool allTeams = !playing && i != 32;
+		if ((!allTeams && strcmp(szTeamName, g_PlayerExtraInfo[i].teamname)) || g_PlayerExtraInfo[i].dead)
 			continue;
+
+		if (spec && g_iUser1 == OBS_IN_EYE && i == g_iUser2)
+			continue; // sudah diwakili titik tengah
 
 		int r, g, b;
 		HSPRITE hspr = 0;
@@ -372,6 +496,14 @@ int CHudRadarModern::Draw(float time)
 
 		if (i == idx)
 		{
+		}
+		else if (allTeams)
+		{
+			r = g = b = 255;
+			if (g_PlayerExtraInfo[i].teamnumber == TEAM_TERRORIST)
+				hspr = g_PlayerExtraInfo[i].has_c4 ? m_hsprPlayerC4 : m_hsprPlayerRed;
+			else if (g_PlayerExtraInfo[i].teamnumber == TEAM_CT)
+				hspr = m_hsprPlayerBlue;
 		}
 		else
 		{
@@ -414,6 +546,10 @@ int CHudRadarModern::Draw(float time)
 
 			if (!IsValidEntity(ent))
 			{
+				// posisi musuh di luar jangkauan tidak dikirim server
+				if (allTeams)
+					continue;
+
 				valid = false;
 				origin = &g_PlayerExtraInfo[i].origin;
 			}
@@ -426,7 +562,7 @@ int CHudRadarModern::Draw(float time)
 			if (!CalcPoint(*origin, rx, ry, scale))
 			{
 				if (valid)
-					yaw = gHUD.m_vecAngles[1] - ent->angles[1];
+					yaw = m_flViewYaw - ent->angles[1];
 			}
 
 			DrawSprite(rx, ry, hspr, yaw, scale, r, g, b, 255);
@@ -486,7 +622,7 @@ int CHudRadarModern::Draw(float time)
 				if (!CalcPoint(*origin, rx, ry, scale))
 				{
 					if (valid)
-						yaw = gHUD.m_vecAngles[1] - ent->angles[1];
+						yaw = m_flViewYaw - ent->angles[1];
 				}
 
 				DrawSprite(rx, ry, hspr, yaw, scale, r, g, b, 255);
@@ -527,11 +663,12 @@ int CHudRadarModern::Draw(float time)
 				if (!CalcPoint(*origin, rx, ry, scale))
 				{
 					if (valid)
-						yaw = gHUD.m_vecAngles[1] - ent->angles[1];
+						yaw = m_flViewYaw - ent->angles[1];
 				}
 				//DrawSprite(rx, ry, hspr, yaw, scale, 200, 200, 200, 255);
 				SPR_Set(hspr, 133, 247, 255);
-				SPR_DrawAdditive(0, rx, ry, &m_hRadarSupplybox.rect);
+				SPR_DrawAdditive(0, rx / gHUD.m_flScale + m_flMarginX,
+					ry / gHUD.m_flScale + m_flMarginY, &m_hRadarSupplybox.rect);
 			}
 		}
 	}
@@ -587,7 +724,7 @@ int CHudRadarModern::Draw(float time)
 				if (!CalcPoint(*origin, rx, ry, scale))
 				{
 					if (valid)
-						yaw = gHUD.m_vecAngles[1] - ent->angles[1];
+						yaw = m_flViewYaw - ent->angles[1];
 				}
 
 				DrawSprite(rx, ry, hspr, yaw, scale, r, g, b, 255);
@@ -652,10 +789,10 @@ bool CHudRadarModern::CalcPoint(float *origin, int &screenX, int &screenY, int &
 	int wide, tall;
 	tall = wide = cl_newradar_size->value * ScreenWidth * gHUD.m_flScale;
 
-	float dx = origin[0] - gHUD.m_vecOrigin[0];
-	float dy = origin[1] - gHUD.m_vecOrigin[1];
+	float dx = origin[0] - m_vCenter[0];
+	float dy = origin[1] - m_vCenter[1];
 
-	float yaw = gHUD.m_vecAngles[1] * (M_PI / 180.0);
+	float yaw = m_flViewYaw * (M_PI / 180.0);
 
 	float yawSin = sin(yaw);
 	float yawCos = cos(yaw);
@@ -663,54 +800,24 @@ bool CHudRadarModern::CalcPoint(float *origin, int &screenX, int &screenY, int &
 	float x = dx * yawSin - dy * yawCos;
 	float y = dx * (-yawCos) - dy * yawSin;
 
-	float zoom = 10;
-	bool scaled = false;
+	float px = (x / 10.0f) * m_OverviewData.zoom;
+	float py = (y / 10.0f) * m_OverviewData.zoom;
+	float dist = m_bSquare
+		? (fabs(px) > fabs(py) ? fabs(px) : fabs(py))
+		: sqrt(px * px + py * py);
+	float limit = wide * 0.5f - scale - 2;
+	bool clamped = dist > limit;
 
-	screenX = (wide / 2) + (x / zoom) * m_OverviewData.zoom;
-	screenY = (tall / 2) + (y / zoom) * m_OverviewData.zoom;
-
-	bool result = false;
-	float scalleRate = (1 / 1.2);
-
-	if (screenX < 0 + scale)
+	if (clamped)
 	{
-		screenX = 0;
-		result = true;
-		scale *= scalleRate;
-		scaled = true;
-		screenX += scale + 1;
-	}
-	else if (screenX >= wide - scale)
-	{
-		screenX = wide;
-		result = true;
-		scale *= scalleRate;
-		scaled = true;
-		screenX -= scale + 1;
+		px *= limit / dist;
+		py *= limit / dist;
+		scale = scale / 1.2f;
 	}
 
-	if (screenY < 0 + scale)
-	{
-		screenY = 0;
-		result = true;
-
-		if (!scaled)
-			scale *= scalleRate;
-
-		screenY += scale + 1;
-	}
-	else if (screenY >= tall - scale)
-	{
-		screenY = wide;
-		result = true;
-
-		if (!scaled)
-			scale *= scalleRate;
-
-		screenY -= scale + 1;
-	}
-
-	return result;
+	screenX = wide / 2 + px;
+	screenY = tall / 2 + py;
+	return clamped;
 }
 
 #ifdef _MSC_VER
@@ -729,6 +836,9 @@ void CHudRadarModern::DrawSprite(int x, int y, HSPRITE hspr, float yaw, int scal
 	tall = wide = cl_newradar_size->value * ScreenWidth * gHUD.m_flScale;
 	if (x < 0 || x > wide || y < 0 || y > tall)
 		return;
+
+	x += m_flMarginX * gHUD.m_flScale;
+	y += m_flMarginY * gHUD.m_flScale;
 
 	gEngfuncs.pTriAPI->CullFace(TRI_NONE);
 	gEngfuncs.pTriAPI->Color4ub(r, g, b, a);

@@ -116,6 +116,8 @@ extern int gmsgZB2Msg;
 extern int gmsgZB3Msg;
 extern int gmsgGunDeath;
 
+extern int gmsgFreezeTint;
+
 void LinkUserMessages();
 void WriteSigonMessages();
 void SendItemStatus(CBasePlayer *pPlayer);

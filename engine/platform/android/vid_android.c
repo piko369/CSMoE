@@ -20,7 +20,11 @@ GNU General Public License for more details.
 #include "gl_local.h"
 #include "mod_local.h"
 #include "input.h"
+#ifdef XASH_GL4ES
+#include "gl4es_loader.h"
+#else
 #include <GL/nanogl.h>
+#endif
 #include "gl_vidnt.h"
 #include "filesystem.h"
 
@@ -41,7 +45,11 @@ GL_GetProcAddress
 */
 void *GL_GetProcAddress( const char *name )
 {
+#ifdef XASH_GL4ES
+	void *func = GL4ES_GetProcAddress(name);
+#else
 	void *func = nanoGL_GetProcAddress(name);
+#endif
 	if(!func)
 	{
 		MsgDev(D_ERROR, "Error: GL_GetProcAddress failed for %s", name);
@@ -229,7 +237,9 @@ GL_CreateContext
 */
 qboolean GL_CreateContext( void )
 {
+#ifndef XASH_GL4ES
 	nanoGL_Init();
+#endif
 	return true;
 }
 
@@ -367,6 +377,12 @@ qboolean R_Init_OpenGL( void )
 	VID_StartupGamma();
 	MsgDev( D_NOTE, "R_Init_OpenGL()\n");
 	Android_InitGL();
+
+#ifdef XASH_GL4ES
+	// gl4es must be initialized after the EGL context is current
+	if( !GL4ES_Init( ))
+		return false;
+#endif
 
 	return VID_SetMode();
 }

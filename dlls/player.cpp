@@ -3028,6 +3028,12 @@ void CBasePlayer::SyncRoundTimer()
 	MESSAGE_BEGIN(MSG_ONE, gmsgRoundTime, NULL, pev);
 		WRITE_SHORT((int)(tmRemaining / 1s));
 	MESSAGE_END();
+	
+		bool bTint = mp->IsMultiplayer() && mp->IsFreezePeriod() /*&& mp->m_iTotalRoundsPlayed == 0*/;
+
+	MESSAGE_BEGIN(MSG_ONE, gmsgFreezeTint, NULL, pev);
+		WRITE_BYTE(bTint ? (int)(tmRemaining / 1s) : 0);
+	MESSAGE_END();
 
 	if (!mp->IsMultiplayer())
 		return;

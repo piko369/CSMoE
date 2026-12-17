@@ -235,6 +235,8 @@ void CHud :: Init( void )
 	m_Retina.Init();
 	m_SpectatorGui.Init();
 
+   m_FreezeTint.Init();
+
 
 	// Game HUD things
 	m_Ammo.Init();

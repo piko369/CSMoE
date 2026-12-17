@@ -846,6 +846,21 @@ public:
 	bool CheckForPlayer(cl_entity_s *pEnt);
 };
 
+// sebelum class CHud
+class CHudFreezeTint : public CHudBase
+{
+public:
+	int Init();
+	int VidInit();
+	int Draw(float flTime);
+	void InitHUDData();
+	CHudMsgFunc(FreezeTint);
+private:
+	float m_flEndTime;
+	cvar_t *m_pEnable;
+	cvar_t *m_pAlpha;
+};
+
 //
 //-----------------------------------------------------
 //
@@ -984,6 +999,8 @@ public:
 	CHudZB2 m_ZB2;
 	CHudZB3 m_ZB3;
 	CHudMoeTouch m_MoeTouch;
+	
+	CHudFreezeTint m_FreezeTint;
 
 	// user messages
 	CHudMsgFunc(Damage);

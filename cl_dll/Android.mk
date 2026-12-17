@@ -122,6 +122,7 @@ LOCAL_SRC_FILES := \
   ../dlls/wpn_shared/z4b_m4a1x.cpp \
   ../dlls/wpn_shared/z4b_m4a1mw.cpp \
   ../dlls/wpn_shared/z4b_ak47x.cpp \
+    ./hud/freezetint.cpp \
   ./hud/ammo.cpp \
   ./hud/ammo_secondary.cpp \
   ./hud/ammohistory.cpp \

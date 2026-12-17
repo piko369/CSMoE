@@ -14,7 +14,9 @@ GNU General Public License for more details.
 */
 #include "common.h"
 #if XASH_VIDEO == VIDEO_ANDROID
+#ifndef XASH_GL4ES
 #include "nanogl.h" //use NanoGL
+#endif
 #include <pthread.h>
 #include "input.h"
 #include "joyinput.h"
@@ -508,7 +510,9 @@ DECLARE_JNI_INTERFACE( int, nativeInit, jobject array )
 	jni.showMouse = (*env)->GetStaticMethodID(env, jni.actcls, "showMouse", "(I)V");
 	jni.shellExecute = (*env)->GetStaticMethodID(env, jni.actcls, "shellExecute", "(Ljava/lang/String;)V");
 
+#ifndef XASH_GL4ES
 	nanoGL_Init();
+#endif
 	/* Run the application. */
 
 	status = Host_Main( argc, (const char**)argv, getenv("XASH3D_GAMEDIR"), false, NULL );
@@ -822,7 +826,9 @@ void Android_SwapBuffers()
 		eglSwapBuffers( negl.dpy, negl.surface );
 	else
 	{
+#ifndef XASH_GL4ES
 		nanoGL_Flush();
+#endif
 		(*jni.env)->CallStaticVoidMethod( jni.env, jni.actcls, jni.swapBuffers );
 	}
 }
@@ -910,7 +916,12 @@ qboolean Android_InitGL()
 	int colorBits[3];
 	qboolean result;
 	
+#ifdef XASH_GL4ES
+	// request a GLES2 context (gl4es ES2 backend); version goes into bits 8..11
+	result = (*jni.env)->CallStaticBooleanMethod( jni.env, jni.actcls, jni.createGLContext, ( (int)gl_stencilbits->integer & 0xFF ) | ( 2 << 8 ));
+#else
 	result = (*jni.env)->CallStaticBooleanMethod( jni.env, jni.actcls, jni.createGLContext, (int)gl_stencilbits->integer );
+#endif
 	
 	colorBits[0] = Android_GetGLAttribute( EGL_RED_SIZE );
 	colorBits[1] = Android_GetGLAttribute( EGL_GREEN_SIZE );

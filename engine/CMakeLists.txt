@@ -40,6 +40,7 @@ endif()
 option(XASH_GLES   "Enable if Xash3D is running over GL to GLES translator." OFF)
 option(XASH_NANOGL "Use NanoGL(GLES1). Implicitly enables XASH_GLES." OFF)
 option(XASH_WES    "Use gl-wes-v2(GLES2). Implicitly enables XASH_GLES." OFF)
+option(XASH_GL4ES  "Use gl4es(GLES2/3) instead of NanoGL. Android only. Implicitly enables XASH_GLES." OFF)
 if(WIN32)
 	option(XASH_QINDIEGL    "Use QindieGL(D3D9). Only avaible on Win32" OFF)
 endif()
@@ -285,7 +286,16 @@ include_directories(
 	../pm_shared
 )
 
-if(XASH_NANOGL)
+if(XASH_GL4ES)
+	# gl4es is built separately and supplied as a prebuilt libgl4es.so per ABI
+	set(XASH_GL4ES_LIB "${CMAKE_SOURCE_DIR}/gl4es_prebuilt/${ANDROID_ABI}/libgl4es.a" CACHE FILEPATH "Prebuilt static gl4es library")
+	if(NOT EXISTS "${XASH_GL4ES_LIB}")
+		message(FATAL_ERROR "gl4es library not found: ${XASH_GL4ES_LIB}")
+	endif()
+	list(APPEND XASH_ENGINE_SOURCES platform/android/gl4es_loader.c)
+	# XASH_NANOGL is kept on purpose: engine code paths stay identical to the GLES1 build
+	add_definitions(-DXASH_GL4ES -DXASH_NANOGL -D__MULTITEXTURE_SUPPORT__)
+elseif(XASH_NANOGL)
 	file(GLOB_RECURSE XASH_ENGINE_GLESWRAP_SOURCES ${XASH_NANOGL_SRC}/*.cpp) # NanoGL version
 	if(NOT XASH_ENGINE_GLESWRAP_SOURCES)
 		message(FATAL_ERROR "Clone both nanogl sources to engine folder!")
@@ -431,6 +441,12 @@ endif()
 
 if(XASH_GLES)
 	add_definitions(-DXASH_GLES -DXASH_GL_STATIC)
+endif()
+
+if(XASH_GL4ES)
+	add_library(gl4es STATIC IMPORTED)
+	set_target_properties(gl4es PROPERTIES IMPORTED_LOCATION "${XASH_GL4ES_LIB}")
+	target_link_libraries(${XASH_ENGINE} gl4es EGL GLESv3 log dl)
 endif()
 
 if(XASH_QINDIEGL)

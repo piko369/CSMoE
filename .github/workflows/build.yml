@@ -28,7 +28,7 @@ jobs:
           echo "ndk.dir=$ANDROID_HOME/ndk/20.1.5948944" > local.properties
           sed -i "s/, 'x86_64'//" app/build.gradle
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug -PglBackend=gl4es
           unzip -o app/build/outputs/apk/debug/*.apk 'lib/*' -d $GITHUB_WORKSPACE/hasil
           cp app/build/outputs/apk/debug/*.apk $GITHUB_WORKSPACE/hasil/
       - uses: actions/upload-artifact@v4
